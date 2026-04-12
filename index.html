@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>TreeSnap - Folder Structure Screenshot Tool</title>
+    <meta
+      name="description"
+      content="Turn your directory hierarchy into a beautiful image instantly. Drag & drop a folder to generate a VS Code-style tree snapshot. 100% client-side, no files are uploaded."
+    />
+    <meta name="author" content="TreeSnap" />
+    <link rel="canonical" href="https://treesnap.co/" />
+    <link
+      rel="icon"
+      type="image/png"
+      href="https://static.treesnap.co/favicon.png"
+    />
+
+    <!-- SEO Extras -->
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#1e1e1e" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://treesnap.co/" />
+    <meta
+      property="og:title"
+      content="TreeSnap - Folder Structure Screenshot Tool"
+    />
+    <meta
+      property="og:description"
+      content="The easiest way to capture and share your folder structure. Secure, fast, and beautiful snapshots without uploading any data."
+    />
+    <meta
+      property="og:image"
+      content="https://static.treesnap.co/og-image.jpg"
+    />
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content="https://treesnap.co/" />
+    <meta
+      property="twitter:title"
+      content="TreeSnap - Folder Structure Screenshot Tool"
+    />
+    <meta
+      property="twitter:description"
+      content="Turn your directory hierarchy into a beautiful image instantly. Drag & drop folders, snap a tree, and export."
+    />
+    <meta
+      property="twitter:image"
+      content="https://static.treesnap.co/og-image.jpg"
+    />
+
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "TreeSnap",
+        "operatingSystem": "Web",
+        "applicationCategory": "UtilitiesApplication",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "description": "Turn your directory hierarchy into a beautiful image instantly. Drag & drop a folder to generate a VS Code-style tree snapshot. 100% client-side, no files are uploaded.",
+        "image": "https://static.treesnap.co/og-image.jpg",
+        "url": "https://treesnap.co/"
+      }
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2canvas-pro for better rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.5/dist/html2canvas-pro.min.js"></script>
+    <style>
+      :root {
+        --window-bg: #1e1e1e;
+        --text-color: #abb2bf;
+        --folder-color: #61afef;
+        --selected-bg: #2c313a;
+
+        /* Dynamic Variables */
+        --canvas-bg: #c1e1ff;
+        --window-radius: 12px;
+        --canvas-padding: 64px;
+        --window-width: 672px;
+        /* Calculated dynamically */
+      }
+
+      body {
+        font-family:
+          "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+        background-color: #0d0d0d;
+        color: #ccc;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      /* --- Toolbar --- */
+      #toolbar {
+        height: 60px;
+        background-color: #1a1a1a;
+        border-bottom: 1px solid #333;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        z-index: 50;
+        flex-shrink: 0;
+      }
+
+      .control-group {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #666;
+        margin-bottom: 4px;
+        display: block;
+      }
+
+      input[type="number"] {
+        background: #2c313a;
+        border: 1px solid #444;
+        color: white;
+        border-radius: 4px;
+        padding: 2px 6px;
+        font-size: 11px;
+        width: 70px;
+        appearance: none;
+        outline: none;
+      }
+
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+        width: 80px;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 12px;
+        height: 12px;
+        background: #fff;
+        border-radius: 50%;
+        cursor: pointer;
+        margin-top: -4px;
+      }
+
+      input[type="range"]::-webkit-slider-runnable-track {
+        width: 100%;
+        height: 4px;
+        cursor: pointer;
+        background: #333;
+        border-radius: 2px;
+      }
+
+      input[type="color"] {
+        -webkit-appearance: none;
+        appearance: none;
+        border: none;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        background: none;
+        cursor: pointer;
+      }
+
+      input[type="color"]::-webkit-color-swatch {
+        border: 2px solid #fff;
+        border-radius: 50%;
+      }
+
+      .color-btn {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        cursor: pointer;
+        border: 2px solid transparent;
+        transition: transform 0.2s;
+      }
+
+      .color-btn.active {
+        border-color: white;
+        transform: scale(1.1);
+      }
+
+      .select-xs {
+        background: #2c313a;
+        color: #fff;
+        border: 1px solid #444;
+        border-radius: 4px;
+        font-size: 11px;
+        padding: 2px 4px;
+      }
+
+      /* --- Canvas Area & Panning --- */
+      #main-area {
+        flex: 1;
+        overflow: auto;
+        position: relative;
+        background-image: radial-gradient(#333 1px, transparent 1px);
+        background-size: 20px 20px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 150px;
+        cursor: grab;
+      }
+
+      #main-area.panning {
+        cursor: grabbing;
+        user-select: none;
+      }
+
+      #canvas-wrapper {
+        background: var(--canvas-bg);
+        padding: var(--canvas-padding);
+        display: inline-block;
+        min-width: min-content;
+        border-radius: 4px;
+        box-sizing: border-box;
+        transition: padding 0.2s ease;
+        position: relative;
+      }
+
+      #canvas-wrapper.transparent {
+        background:
+          repeating-linear-gradient(
+            45deg,
+            #2b2b2b 25%,
+            transparent 25%,
+            transparent 75%,
+            #2b2b2b 75%,
+            #2b2b2b
+          ),
+          repeating-linear-gradient(
+            45deg,
+            #2b2b2b 25%,
+            #1e1e1e 25%,
+            #1e1e1e 75%,
+            #2b2b2b 75%,
+            #2b2b2b
+          );
+        background-position:
+          0 0,
+          10px 10px;
+        background-size: 20px 20px;
+      }
+
+      .mac-window {
+        width: var(--window-width);
+        background: var(--window-bg);
+        border-radius: var(--window-radius);
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        display: block;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      /* --- Tree Styles --- */
+      .tree-node {
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        font-size: 14px;
+        color: var(--text-color);
+        position: relative;
+        height: 26px;
+        line-height: 26px;
+      }
+
+      .tree-node > * {
+        display: inline-block;
+        vertical-align: middle;
+      }
+
+      .node-text {
+        margin-left: 2px;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      .traffic-light-btn {
+        display: block;
+        width: 12px;
+        height: 12px;
+        flex: 0 0 12px;
+        border-radius: 50%;
+      }
+
+      .indent {
+        display: inline-block;
+        width: 20px;
+        height: 26px;
+        border-left: 1px solid rgba(255, 255, 255, 0.05);
+        margin-left: 3px;
+      }
+
+      .chevron {
+        width: 16px;
+        height: 26px;
+        margin-right: 4px;
+        color: #6c7380;
+        text-align: center;
+        font-size: 10px;
+      }
+
+      .chevron.collapsed {
+        transform: rotate(-90deg);
+        display: inline-block;
+      }
+
+      .chevron-placeholder {
+        width: 16px;
+        margin-right: 4px;
+      }
+
+      .icon-wrapper {
+        width: 16px;
+        height: 16px;
+        margin-right: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        vertical-align: middle;
+      }
+
+      .icon-wrapper svg {
+        width: 100% !important;
+        height: 100% !important;
+        display: block;
+      }
+
+      /* Modal */
+      .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.8);
+        z-index: 100;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(4px);
+      }
+
+      .modal.active {
+        display: flex;
+      }
+    </style>
+    <!-- PostHog -->
+    <script>
+      !(function (t, e) {
+        var o, n, p, r;
+        e.__SV ||
+          (window.posthog && window.posthog.__loaded) ||
+          ((window.posthog = e),
+          (e._i = []),
+          (e.init = function (i, s, a) {
+            function g(t, e) {
+              var o = e.split(".");
+              (2 == o.length && ((t = t[o[0]]), (e = o[1])),
+                (t[e] = function () {
+                  t.push([e].concat(Array.prototype.slice.call(arguments, 0)));
+                }));
+            }
+            (((p = t.createElement("script")).type = "text/javascript"),
+              (p.crossOrigin = "anonymous"),
+              (p.async = !0),
+              (p.src =
+                s.api_host.replace(".i.posthog.com", "-assets.i.posthog.com") +
+                "/static/array.js"),
+              (r = t.getElementsByTagName("script")[0]).parentNode.insertBefore(
+                p,
+                r,
+              ));
+            var u = e;
+            for (
+              void 0 !== a ? (u = e[a] = []) : (a = "posthog"),
+                u.people = u.people || [],
+                u.toString = function (t) {
+                  var e = "posthog";
+                  return (
+                    "posthog" !== a && (e += "." + a),
+                    t || (e += " (stub)"),
+                    e
+                  );
+                },
+                u.people.toString = function () {
+                  return u.toString(1) + ".people (stub)";
+                },
+                o =
+                  "init ts ns yi rs os Qr es capture Hi calculateEventProperties hs register register_once register_for_session unregister unregister_for_session fs getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSurveysLoaded onSessionId getSurveys getActiveMatchingSurveys renderSurvey displaySurvey cancelPendingSurvey canRenderSurvey canRenderSurveyAsync identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException startExceptionAutocapture stopExceptionAutocapture loadToolbar get_property getSessionProperty vs us createPersonProfile cs Yr ps opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing get_explicit_consent_status is_capturing clear_opt_in_out_capturing ls debug O ds getPageViewId captureTraceFeedback captureTraceMetric Vr".split(
+                    " ",
+                  ),
+                n = 0;
+              n < o.length;
+              n++
+            )
+              g(u, o[n]);
+            e._i.push([i, s, a]);
+          }),
+          (e.__SV = 1));
+      })(document, window.posthog || []);
+      posthog.init("phc_thkGlKM9SzwLoO1CkMRPZJfPFBqofUwdBzTPrs5jqQG", {
+        api_host: "https://us.i.posthog.com",
+        defaults: "2025-11-30",
+        person_profiles: "always",
+        capture_pageview: true,
+        autocapture: true,
+        capture_performance: true,
+      });
+    </script>
+  </head>
+
+  <body id="drop-zone">
+    <nav id="toolbar">
+      <div class="control-group">
+        <div class="flex items-center gap-2 mr-4">
+          <span class="font-bold text-white tracking-wider text-xs"
+            >TREESNAP</span
+          >
+        </div>
+
+        <div>
+          <span class="label">Background</span>
+          <div class="flex items-center gap-2">
+            <select id="bg-type" class="select-xs">
+              <option value="gradient">Gradient</option>
+              <option value="flat">Flat</option>
+              <option value="transparent">Transparent</option>
+            </select>
+            <div id="gradient-presets" class="flex gap-1"></div>
+            <div id="flat-picker" class="hidden">
+              <input type="color" id="color-input" value="#2b2b2b" />
+            </div>
+          </div>
+        </div>
+
+        <div class="h-6 w-px bg-gray-700 mx-2"></div>
+
+        <!-- Changed label to reflect that it controls the TOTAL image width -->
+        <div>
+          <span class="label">Total Image Width (px)</span>
+          <input
+            type="number"
+            min="300"
+            max="2000"
+            value="800"
+            id="width-input"
+          />
+        </div>
+
+        <div class="h-6 w-px bg-gray-700 mx-2"></div>
+
+        <!-- Scale Factor -->
+        <div>
+          <span class="label">Quality (Scale)</span>
+          <select id="scale-input" class="select-xs">
+            <option value="1">1x (Standard)</option>
+            <option value="2">2x (High Res)</option>
+            <option value="3">3x (Ultra)</option>
+            <option value="4" selected>4x (Print)</option>
+          </select>
+        </div>
+
+        <div class="h-6 w-px bg-gray-700 mx-2"></div>
+
+        <div>
+          <span class="label"
+            >Padding:
+            <span id="padding-val" class="text-white">20px</span></span
+          >
+          <input
+            type="range"
+            min="0"
+            max="150"
+            value="20"
+            class="slider"
+            id="padding-slider"
+          />
+        </div>
+
+        <div class="hidden md:block">
+          <span class="label"
+            >Radius: <span id="radius-val" class="text-white">15px</span></span
+          >
+          <input
+            type="range"
+            min="0"
+            max="40"
+            value="15"
+            class="slider"
+            id="radius-slider"
+          />
+        </div>
+      </div>
+
+      <div class="control-group">
+        <button
+          onclick="exportImage()"
+          class="flex items-center gap-2 bg-[#1a1a1a] hover:bg-[#2c313a] text-white px-3 py-1.5 rounded text-[11px] font-bold border border-gray-600"
+        >
+          EXPORT PNG
+        </button>
+
+        <button
+          id="ascii-btn"
+          onclick="openAsciiModal()"
+          class="hidden flex items-center gap-2 bg-[#1a1a1a] hover:bg-[#2c313a] text-white px-3 py-1.5 rounded text-[11px] font-bold border border-gray-600"
+        >
+          ASCII TREE
+        </button>
+
+        <button
+          id="gen-command-btn"
+          onclick="openModal()"
+          class="hidden flex items-center gap-2 bg-[#2c313a] hover:bg-[#3e4452] text-white px-3 py-1.5 rounded text-[11px] font-bold border border-blue-500/30"
+        >
+          GENERATE SCRIPT
+        </button>
+      </div>
+    </nav>
+
+    <main id="main-area">
+      <div id="canvas-wrapper">
+        <div class="mac-window">
+          <div
+            class="h-10 bg-[#21252b] flex items-center px-4 justify-between border-b border-black/20 select-none"
+          >
+            <div class="flex items-center gap-2">
+              <svg class="traffic-light-btn" viewBox="0 0 12 12">
+                <circle cx="6" cy="6" r="6" fill="#ff5f56" />
+              </svg>
+              <svg class="traffic-light-btn" viewBox="0 0 12 12">
+                <circle cx="6" cy="6" r="6" fill="#ffbd2e" />
+              </svg>
+              <svg class="traffic-light-btn" viewBox="0 0 12 12">
+                <circle cx="6" cy="6" r="6" fill="#27c93f" />
+              </svg>
+            </div>
+            <div
+              class="text-xs text-gray-400 font-medium flex items-center gap-2"
+            >
+              <span id="project-name">project-root</span>
+            </div>
+            <div class="w-10"></div>
+          </div>
+
+          <div id="tree-container" class="p-6 relative bg-[#1e1e1e]">
+            <div
+              id="empty-state"
+              class="flex flex-col items-center justify-center text-gray-500 py-10"
+            >
+              <p class="text-sm font-light">Drag & drop folder here</p>
+              <p class="text-[10px] mt-2 opacity-60">
+                100% client-side. No files are uploaded.
+              </p>
+              <button
+                onclick="openPasteModal()"
+                class="mt-4 text-xs bg-[#2c313a] hover:bg-[#3e4452] text-[#61afef] px-3 py-1.5 rounded border border-[#61afef]/30 transition-colors"
+              >
+                Or paste ASCII tree
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Modal cho Script -->
+    <div id="script-modal" class="modal">
+      <div
+        class="bg-[#21252b] w-full max-w-2xl rounded-xl shadow-2xl flex flex-col max-h-[80vh] border border-white/10 overflow-hidden"
+      >
+        <div
+          class="p-4 border-b border-white/5 flex justify-between items-center bg-[#282c34]"
+        >
+          <h3 class="text-sm font-bold text-gray-200">Terminal Command</h3>
+          <button onclick="closeModal('script-modal')" class="text-gray-500">
+            ✕
+          </button>
+        </div>
+        <div class="p-0 flex-1 overflow-auto bg-[#1e1e1e]">
+          <pre
+            id="command-output"
+            class="p-5 text-[13px] font-mono text-[#98c379] break-all whitespace-pre-wrap"
+          ></pre>
+        </div>
+        <div class="p-4 border-t border-white/5 bg-[#21252b] flex justify-end">
+          <button
+            onclick="copyToClipboard('command-output')"
+            class="bg-[#61afef] text-[#1e1e1e] px-4 py-2 rounded font-bold text-sm"
+          >
+            Copy
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal cho ASCII Tree -->
+    <div id="ascii-modal" class="modal">
+      <div
+        class="bg-[#21252b] w-full max-w-2xl rounded-xl shadow-2xl flex flex-col max-h-[80vh] border border-white/10 overflow-hidden"
+      >
+        <div
+          class="p-4 border-b border-white/5 flex justify-between items-center bg-[#282c34]"
+        >
+          <h3 class="text-sm font-bold text-gray-200">ASCII Tree</h3>
+          <button onclick="closeModal('ascii-modal')" class="text-gray-500">
+            ✕
+          </button>
+        </div>
+        <div class="p-0 flex-1 overflow-auto bg-[#1e1e1e]">
+          <pre
+            id="ascii-output"
+            class="p-5 text-[13px] font-mono text-[#e06c75] whitespace-pre-wrap leading-relaxed"
+          ></pre>
+        </div>
+        <div class="p-4 border-t border-white/5 bg-[#21252b] flex justify-end">
+          <button
+            onclick="copyToClipboard('ascii-output')"
+            class="bg-[#61afef] text-[#1e1e1e] px-4 py-2 rounded font-bold text-sm"
+          >
+            Copy
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal cho Paste ASCII -->
+    <div id="paste-modal" class="modal">
+      <div
+        class="bg-[#21252b] w-full max-w-2xl rounded-xl shadow-2xl flex flex-col max-h-[80vh] border border-white/10 overflow-hidden"
+      >
+        <div
+          class="p-4 border-b border-white/5 flex justify-between items-center bg-[#282c34]"
+        >
+          <h3 class="text-sm font-bold text-gray-200">Paste ASCII Tree</h3>
+          <button onclick="closeModal('paste-modal')" class="text-gray-500">
+            ✕
+          </button>
+        </div>
+        <div class="p-0 flex-1 overflow-auto bg-[#1e1e1e] flex flex-col">
+          <textarea
+            id="ascii-input"
+            class="w-full h-64 bg-[#1e1e1e] text-[#abb2bf] p-4 text-[13px] font-mono outline-none resize-none"
+            placeholder="Paste your output from 'tree' or 'tree -F' here..."
+          ></textarea>
+        </div>
+        <div
+          class="p-4 border-t border-white/5 bg-[#21252b] flex justify-end gap-2"
+        >
+          <button
+            onclick="closeModal('paste-modal')"
+            class="bg-transparent hover:bg-white/5 text-gray-400 px-4 py-2 rounded font-bold text-sm"
+          >
+            Cancel
+          </button>
+          <button
+            onclick="processAsciiImport()"
+            class="bg-[#61afef] text-[#1e1e1e] px-4 py-2 rounded font-bold text-sm"
+          >
+            Visualize
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { getIcon } from "https://unpkg.com/material-file-icons@2.4.0/dist/index.es.js";
+
+      const gradients = [
+        { bg: "#C1E1FF" },
+        { bg: "linear-gradient(140deg, #ff9a9e 0%, #fecfef 100%)" },
+        { bg: "linear-gradient(to right, #4facfe 0%, #00f2fe 100%)" },
+        { bg: "linear-gradient(135deg, #FF6B6B 0%, #556270 100%)" },
+        { bg: "linear-gradient(to right, #6a11cb 0%, #2575fc 100%)" },
+      ];
+
+      const dropZone = document.body;
+      const mainArea = document.getElementById("main-area");
+      const treeContainer = document.getElementById("tree-container");
+      const canvasWrapper = document.getElementById("canvas-wrapper");
+      const widthInput = document.getElementById("width-input");
+      const scaleInput = document.getElementById("scale-input");
+      const paddingSlider = document.getElementById("padding-slider");
+      const radiusSlider = document.getElementById("radius-slider");
+      const genBtn = document.getElementById("gen-command-btn");
+      const asciiBtn = document.getElementById("ascii-btn");
+      const projectName = document.getElementById("project-name");
+
+      let collectedEntries = [];
+
+      function initStudio() {
+        gradients.forEach((g, idx) => {
+          const btn = document.createElement("div");
+          btn.className = "color-btn";
+          btn.style.background = g.bg;
+          if (idx === 0) btn.classList.add("active");
+          btn.onclick = () => {
+            document
+              .querySelectorAll(".color-btn")
+              .forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            canvasWrapper.style.background = g.bg;
+          };
+          document.getElementById("gradient-presets").appendChild(btn);
+        });
+
+        document.getElementById("bg-type").onchange = (e) => {
+          const type = e.target.value;
+          document
+            .getElementById("gradient-presets")
+            .classList.toggle("hidden", type !== "gradient");
+          document
+            .getElementById("flat-picker")
+            .classList.toggle("hidden", type !== "flat");
+          canvasWrapper.classList.toggle("transparent", type === "transparent");
+          if (type === "transparent")
+            canvasWrapper.style.background = "transparent";
+        };
+
+        document.getElementById("color-input").oninput = (e) =>
+          (canvasWrapper.style.background = e.target.value);
+
+        // Updated Logic: Width Input now represents TOTAL WIDTH (including padding)
+        // Inner Window Width = Total Width - (Padding * 2)
+        const updateDimensions = () => {
+          const totalWidthVal = parseInt(widthInput.value) || 800;
+          const padding = parseInt(paddingSlider.value) || 0;
+
+          // Calculate inner window width to ensure total width is exact
+          let innerWindowWidth = totalWidthVal - padding * 2;
+
+          // Prevent inner window from disappearing if padding is too large
+          if (innerWindowWidth < 100) innerWindowWidth = 100;
+
+          document.documentElement.style.setProperty(
+            "--window-width",
+            innerWindowWidth + "px",
+          );
+          document.documentElement.style.setProperty(
+            "--canvas-padding",
+            padding + "px",
+          );
+          document.getElementById("padding-val").textContent = padding + "px";
+        };
+
+        widthInput.oninput = updateDimensions;
+        paddingSlider.oninput = updateDimensions;
+
+        radiusSlider.oninput = (e) => {
+          document.documentElement.style.setProperty(
+            "--window-radius",
+            e.target.value + "px",
+          );
+          document.getElementById("radius-val").textContent =
+            e.target.value + "px";
+        };
+
+        updateDimensions();
+      }
+      initStudio();
+
+      // Panning Logic
+      let isPanning = false,
+        startX,
+        startY,
+        scrollL,
+        scrollT;
+      mainArea.onmousedown = (e) => {
+        if (
+          e.target.closest(".tree-node") ||
+          e.target.closest("input") ||
+          e.target.closest("select")
+        )
+          return;
+        isPanning = true;
+        mainArea.classList.add("panning");
+        startX = e.pageX - mainArea.offsetLeft;
+        startY = e.pageY - mainArea.offsetTop;
+        scrollL = mainArea.scrollLeft;
+        scrollT = mainArea.scrollTop;
+      };
+      window.addEventListener("mouseup", () => {
+        isPanning = false;
+        mainArea.classList.remove("panning");
+      });
+      mainArea.onmousemove = (e) => {
+        if (!isPanning) return;
+        const x = e.pageX - mainArea.offsetLeft;
+        const y = e.pageY - mainArea.offsetTop;
+        mainArea.scrollLeft = scrollL - (x - startX);
+        mainArea.scrollTop = scrollT - (y - startY);
+      };
+
+      // --- HTML2CANVAS-PRO EXPORT ---
+      async function exportImage() {
+        if (typeof html2canvas === "undefined") {
+          alert("Library is loading, please wait...");
+          return;
+        }
+
+        const btn = document.querySelector('button[onclick="exportImage()"]');
+        const originalText = btn.innerHTML;
+        btn.innerHTML = `SAVING...`;
+
+        try {
+          const scale = parseInt(scaleInput.value) || 2;
+
+          const canvas = await html2canvas(canvasWrapper, {
+            backgroundColor: null,
+            scale: scale,
+            useCORS: true,
+            logging: false,
+            scrollX: 0,
+            scrollY: -window.scrollY,
+          });
+
+          const link = document.createElement("a");
+          link.download = `image.png`;
+          link.href = canvas.toDataURL();
+          link.click();
+
+          // --- TÍCH HỢP POSTHOG (THÀNH CÔNG) ---
+          if (window.posthog) {
+            posthog.capture("image_exported", {
+              export_scale: scale,
+              canvas_size: `${canvas.width}x${canvas.height}`,
+              timestamp: new Date().toISOString(),
+            });
+          }
+        } catch (err) {
+          console.error("Export Error:", err);
+          // --- TÍCH HỢP POSTHOG (LỖI) ---
+          if (window.posthog) {
+            posthog.capture("export_failed", {
+              error_message: err.message,
+            });
+          }
+          alert("Export failed! " + err.message);
+        } finally {
+          btn.innerHTML = originalText;
+        }
+      }
+
+      const FOLDER_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="#61afef" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+
+      // Drag & Drop
+      ["dragenter", "dragover", "dragleave", "drop"].forEach((ev) => {
+        document.body.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+      });
+
+      document.body.ondrop = async (e) => {
+        const items = e.dataTransfer.items;
+        if (items.length > 0) {
+          treeContainer.innerHTML = "";
+          collectedEntries = [];
+          const first = items[0].webkitGetAsEntry();
+          if (first) projectName.textContent = first.name;
+          for (let i = 0; i < items.length; i++) {
+            const entry = items[i].webkitGetAsEntry();
+            if (entry) {
+              await processEntry(entry);
+              await renderTree(entry, treeContainer);
+            }
+          }
+          const hasItems = collectedEntries.length > 0;
+          genBtn.classList.toggle("hidden", !hasItems);
+          asciiBtn.classList.toggle("hidden", !hasItems);
+        }
+      };
+
+      async function processEntry(entry, path = "") {
+        const currentPath = path ? `${path}/${entry.name}` : entry.name;
+        collectedEntries.push({
+          name: entry.name,
+          path: currentPath,
+          isDirectory: entry.isDirectory,
+        });
+        if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const entries = await new Promise((res) => reader.readEntries(res));
+          for (const child of entries) await processEntry(child, currentPath);
+        }
+      }
+
+      async function renderTree(entry, container, level = 0) {
+        const node = document.createElement("div");
+        node.className = "tree-node";
+
+        // Indent
+        for (let i = 0; i < level; i++) {
+          const ind = document.createElement("span");
+          ind.className = "indent";
+          node.appendChild(ind);
+        }
+
+        // Chevron
+        const chev = document.createElement("span");
+        chev.className = entry.isDirectory ? "chevron" : "chevron-placeholder";
+        chev.innerHTML = entry.isDirectory ? "▼" : "";
+        node.appendChild(chev);
+
+        // Icon Wrapper
+        const iconWrapper = document.createElement("span");
+        iconWrapper.className = "icon-wrapper";
+
+        if (entry.isDirectory) {
+          iconWrapper.innerHTML = FOLDER_ICON;
+        } else {
+          const { svg } = getIcon(entry.name);
+          iconWrapper.innerHTML = svg;
+        }
+        node.appendChild(iconWrapper);
+
+        // Text
+        const txt = document.createElement("span");
+        txt.className = "node-text";
+        txt.textContent = entry.name;
+        node.appendChild(txt);
+
+        const sub = document.createElement("div");
+        sub.style.display = level === 0 ? "block" : "none";
+        if (level !== 0 && entry.isDirectory) chev.classList.add("collapsed");
+
+        node.onclick = (e) => {
+          e.stopPropagation();
+          if (entry.isDirectory) {
+            const isHidden = sub.style.display === "none";
+            sub.style.display = isHidden ? "block" : "none";
+            chev.classList.toggle("collapsed", !isHidden);
+          }
+        };
+
+        container.appendChild(node);
+        if (entry.isDirectory) {
+          container.appendChild(sub);
+          const reader = entry.createReader();
+          reader.readEntries(async (entries) => {
+            entries.sort((a, b) =>
+              a.isDirectory === b.isDirectory
+                ? a.name.localeCompare(b.name)
+                : a.isDirectory
+                  ? -1
+                  : 1,
+            );
+            for (const child of entries)
+              await renderTree(child, sub, level + 1);
+          });
+        }
+      }
+
+      function openModal() {
+        const dirs = collectedEntries
+          .filter((i) => i.isDirectory)
+          .map((i) => `"${i.path.replace(/"/g, '\\"')}"`);
+        const files = collectedEntries
+          .filter((i) => !i.isDirectory)
+          .map((i) => `"${i.path.replace(/"/g, '\\"')}"`);
+        let cmd = "";
+        if (dirs.length) cmd += `mkdir -p ${dirs.join(" ")}`;
+        if (files.length)
+          cmd += (cmd ? " && " : "") + `touch ${files.join(" ")}`;
+        document.getElementById("command-output").textContent = cmd;
+        document.getElementById("script-modal").classList.add("active");
+      }
+
+      // ASCII Generator Logic
+      function openAsciiModal() {
+        const tree = {};
+        collectedEntries.forEach((e) => {
+          const parts = e.path.split("/");
+          let current = tree;
+          parts.forEach((part, i) => {
+            if (!current[part]) {
+              if (i === parts.length - 1) {
+                current[part] = e.isDirectory ? {} : null;
+              } else {
+                current[part] = current[part] || {};
+              }
+            }
+            current = current[part];
+          });
+        });
+
+        let output = "";
+        const roots = Object.keys(tree).sort();
+
+        function traverse(node, prefix) {
+          if (!node) return;
+          const keys = Object.keys(node).sort((a, b) => {
+            const aDir = node[a] !== null;
+            const bDir = node[b] !== null;
+            if (aDir === bDir) return a.localeCompare(b);
+            return aDir ? -1 : 1;
+          });
+
+          keys.forEach((key, index) => {
+            const isLast = index === keys.length - 1;
+            const marker = isLast ? "└── " : "├── ";
+
+            const isDir = node[key] !== null;
+            const displayName = isDir ? key + "/" : key;
+
+            output += prefix + marker + displayName + "\n";
+
+            if (node[key] !== null) {
+              traverse(node[key], prefix + (isLast ? "    " : "│   "));
+            }
+          });
+        }
+
+        roots.forEach((rootName) => {
+          const isDir = tree[rootName] !== null;
+          output += (isDir ? rootName + "/" : rootName) + "\n";
+          traverse(tree[rootName], "");
+        });
+
+        document.getElementById("ascii-output").textContent = output;
+        document.getElementById("ascii-modal").classList.add("active");
+      }
+
+      function closeModal(id) {
+        document.getElementById(id).classList.remove("active");
+      }
+
+      function copyToClipboard(elementId) {
+        navigator.clipboard.writeText(
+          document.getElementById(elementId).textContent,
+        );
+        alert("Copied!");
+      }
+
+      window.exportImage = exportImage;
+      window.openModal = openModal;
+      window.openAsciiModal = openAsciiModal;
+      window.closeModal = closeModal;
+      window.copyToClipboard = copyToClipboard;
+
+      // --- ASCII IMPORT LOGIC ---
+
+      function openPasteModal() {
+        document.getElementById("ascii-input").value = "";
+        document.getElementById("paste-modal").classList.add("active");
+        document.getElementById("ascii-input").focus();
+      }
+      window.openPasteModal = openPasteModal;
+
+      async function processAsciiImport() {
+        const input = document.getElementById("ascii-input").value;
+        if (!input.trim()) return;
+
+        try {
+          const rootEntry = parseAsciiInput(input);
+          if (!rootEntry) throw new Error("Could not parse tree");
+
+          // Clear existing
+          treeContainer.innerHTML = "";
+          collectedEntries = [];
+
+          // Init global state for this new tree
+          projectName.textContent = rootEntry.name;
+
+          // Recursively populate collectedEntries (needed for scripts/export)
+          function traverseCollect(entry, parentPath) {
+            const currentPath = parentPath
+              ? `${parentPath}/${entry.name}`
+              : entry.name;
+            collectedEntries.push({
+              name: entry.name,
+              path: currentPath,
+              isDirectory: entry.isDirectory,
+            });
+
+            if (entry.isDirectory && entry.children) {
+              entry.children.forEach((child) =>
+                traverseCollect(child, currentPath),
+              );
+            }
+          }
+          traverseCollect(rootEntry, "");
+
+          // Show tools
+          genBtn.classList.remove("hidden");
+          asciiBtn.classList.remove("hidden");
+
+          // Render
+          await renderTree(rootEntry, treeContainer);
+
+          closeModal("paste-modal");
+        } catch (e) {
+          alert(
+            "Failed to parse ASCII tree. Please ensure it's a valid output from 'tree' command.",
+          );
+          console.error(e);
+        }
+      }
+      window.processAsciiImport = processAsciiImport;
+
+      function createMockEntry(name, isDirectory, children = []) {
+        return {
+          name: name,
+          isDirectory: isDirectory,
+          isFile: !isDirectory,
+          children: children, // internal storage for our parser
+          createReader: function () {
+            let done = false;
+            return {
+              readEntries: function (cb) {
+                if (!done) {
+                  done = true;
+                  cb(children);
+                } else {
+                  cb([]);
+                }
+              },
+            };
+          },
+        };
+      }
+
+      function parseAsciiInput(text) {
+        const lines = text.split("\n").filter((line) => line.trim().length > 0);
+        if (lines.length === 0) return null;
+
+        // First line is usually the root folder name "root" or "."
+        let rootLine = lines[0].trim();
+        // Clean root name if it has trailing characters like /
+        let rootName = rootLine.replace(/\/$/, "");
+        if (rootName === ".") rootName = "root";
+
+        const rootEntry = createMockEntry(rootName, true);
+
+        // Stack to keep track of directory depth: [{ node: rootEntry, depth: -1 }]
+        // Depth of root is considered -1 so the first level items (depth 0) are its children
+        const stack = [{ node: rootEntry, depth: -1 }];
+
+        // Regex helpers
+        // ├── or └── or │   or "    "
+        // We can determine depth by counting "│   " or "    " blocks + leading branches
+        // But 'tree' output structure is consistent: 4 chars per level
+
+        for (let i = 1; i < lines.length; i++) {
+          const line = lines[i];
+
+          // Sanity check: if line states number of directories/files, parse ends
+          if (line.match(/^\d+ directories, \d+ files/)) break;
+
+          // Calculate depth logic
+          // Each level is indented by 4 characters (space or │)
+          // Example:
+          // ├── file (level 0)
+          // │   ├── sub (level 1)
+
+          // Find index of first connector (├── or └──)
+          const branchIndex = line.indexOf("── ");
+          if (branchIndex === -1) continue; // skip abnormal lines
+
+          // Depth is branchIndex / 4
+          // e.g. "├── " starts at 0 -> depth 0
+          // "│   ├── " starts at 4 -> depth 1
+          const depth = branchIndex / 4;
+          let name = line.substring(branchIndex + 3).trim();
+
+          // Check for trailing slash to identify dir (from tree -F)
+          let isDir = false;
+          if (name.endsWith("/")) {
+            isDir = true;
+            name = name.slice(0, -1);
+          }
+          // Or try to guess if no slash provided but unlikely to be perfect
+          // We'll default to file unless it becomes a parent later?
+          // Actually, standard 'tree' without flags doesn't differentiate well
+          // except by structure. We can treat everything as file initially?
+          // But wait, our 'createMockEntry' needs isDirectory upfront for icons.
+          // Let's rely on heuristic: no extension = folder? No that's bad.
+          // For now, assume File unless name ends with / OR user uses the Paste Modal which advises tree -F.
+          // BUT, to be smarter: if the NEXT line is more indented, THIS one must be a folder.
+
+          // Look ahead
+          if (!isDir && i + 1 < lines.length) {
+            const nextLine = lines[i + 1];
+            const nextBranchIndex = nextLine.indexOf("── ");
+            if (nextBranchIndex > branchIndex) {
+              isDir = true;
+            }
+          }
+
+          const newEntry = createMockEntry(name, isDir);
+
+          // Find parent in stack
+          // We need a parent with depth = currentDepth - 1
+          while (stack.length > 0 && stack[stack.length - 1].depth >= depth) {
+            stack.pop();
+          }
+
+          const parent = stack[stack.length - 1].node;
+          parent.children.push(newEntry);
+
+          // Push current if it's a directory (so it can be parent)
+          // Even if we mark it as file now, if it gets children later (logic above), it really should be dir.
+          // But structure ensures we know it's a dir if next line is deeper.
+          if (isDir) {
+            stack.push({ node: newEntry, depth: depth });
+          }
+        }
+
+        return rootEntry;
+      }
+    </script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js/vcd15cbe7772f49c399c6a5babf22c1241717689176015"
+      integrity="sha512-ZpsOmlRQV6y907TI0dKBHq9Md29nnaEIPlkf84rnaERnq6zvWvPUqr2ft8M1aS28oN72PdrCzSjY4U6VaAw1EQ=="
+      data-cf-beacon='{"version":"2024.11.0","token":"913474d2515e4175bc1fde08b4e320c8","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}'
+      crossorigin="anonymous"
+    ></script>
+  </body>
+</html>
