@@ -260,7 +260,8 @@
       }
 
       .mac-window {
-        width: var(--window-width);
+        min-width: var(--window-width);
+        width: fit-content;
         background: var(--window-bg);
         border-radius: var(--window-radius);
         box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
@@ -357,6 +358,77 @@
 
       .modal.active {
         display: flex;
+      }
+      /* === Annotation System === */
+      .annotation-mode .tree-node {
+        cursor: crosshair !important;
+      }
+      .annotation-mode .tree-node:hover {
+        background: rgba(97, 175, 239, 0.12);
+        border-radius: 3px;
+      }
+      .tree-node.ann-selected {
+        background: rgba(97, 175, 239, 0.2) !important;
+        border-radius: 3px;
+      }
+      .tree-node.ann-range {
+        background: rgba(97, 175, 239, 0.08) !important;
+      }
+      #note-btn.active-mode {
+        border-color: #98c379 !important;
+        color: #98c379 !important;
+        background: rgba(152, 195, 121, 0.1) !important;
+      }
+      .annotation-group {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: none;
+        z-index: 10;
+      }
+      .annotation-group .ann-text-label {
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        max-width: 280px;
+        pointer-events: auto;
+        cursor: default;
+      }
+      .annotation-group .ann-delete-btn {
+        pointer-events: auto;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.15s;
+        background: rgba(224, 108, 117, 0.15);
+        border: none;
+        color: #e06c75;
+        border-radius: 50%;
+        width: 18px;
+        height: 18px;
+        font-size: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .annotation-group:hover .ann-delete-btn {
+        opacity: 1;
+      }
+      .annotation-hint {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #282c34;
+        color: #abb2bf;
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 12px;
+        z-index: 200;
+        border: 1px solid rgba(255,255,255,0.1);
+        box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+        backdrop-filter: blur(8px);
       }
     </style>
     <!-- PostHog -->
@@ -524,6 +596,14 @@
         </button>
 
         <button
+          id="note-btn"
+          onclick="toggleAnnotationMode()"
+          class="hidden flex items-center gap-2 bg-[#1a1a1a] hover:bg-[#2c313a] text-white px-3 py-1.5 rounded text-[11px] font-bold border border-gray-600"
+        >
+          + NOTE
+        </button>
+
+        <button
           id="gen-command-btn"
           onclick="openModal()"
           class="hidden flex items-center gap-2 bg-[#2c313a] hover:bg-[#3e4452] text-white px-3 py-1.5 rounded text-[11px] font-bold border border-blue-500/30"
@@ -678,6 +758,37 @@
       </div>
     </div>
 
+    <!-- Annotation Input Modal -->
+    <div id="annotation-input-modal" class="modal" onclick="if(event.target===this)cancelAnnotation()">
+      <div class="bg-[#21252b] w-full max-w-md rounded-xl shadow-2xl flex flex-col border border-white/10 overflow-hidden">
+        <div class="p-4 border-b border-white/5 flex justify-between items-center bg-[#282c34]">
+          <h3 class="text-sm font-bold text-gray-200">Add Annotation</h3>
+          <button onclick="cancelAnnotation()" class="text-gray-500 hover:text-white transition-colors">✕</button>
+        </div>
+        <div class="p-5">
+          <div class="mb-4">
+            <label class="text-[10px] uppercase tracking-wider text-gray-500 mb-2 block">Annotation Text</label>
+            <textarea
+              id="ann-text-input"
+              class="w-full bg-[#1e1e1e] text-[#abb2bf] p-3 rounded text-[13px] font-mono outline-none resize-none h-20 border border-white/10 focus:border-[#61afef]/50 transition-colors"
+              placeholder="e.g., Core business logic: pipeline, cache, routing"
+            ></textarea>
+          </div>
+          <div>
+            <label class="text-[10px] uppercase tracking-wider text-gray-500 mb-2 block">Bracket Color</label>
+            <div id="ann-color-options" class="flex gap-2 flex-wrap"></div>
+          </div>
+        </div>
+        <div class="p-4 border-t border-white/5 bg-[#21252b] flex justify-end gap-2">
+          <button onclick="cancelAnnotation()" class="bg-transparent hover:bg-white/5 text-gray-400 px-4 py-2 rounded font-bold text-sm transition-colors">Cancel</button>
+          <button onclick="saveAnnotation()" class="bg-[#61afef] hover:bg-[#4d9de0] text-[#1e1e1e] px-4 py-2 rounded font-bold text-sm transition-colors">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Annotation Hint Bar -->
+    <div id="annotation-hint" class="annotation-hint" style="display:none;"></div>
+
     <script type="module">
       import { getIcon } from "https://unpkg.com/material-file-icons@2.4.0/dist/index.es.js";
 
@@ -699,9 +810,25 @@
       const radiusSlider = document.getElementById("radius-slider");
       const genBtn = document.getElementById("gen-command-btn");
       const asciiBtn = document.getElementById("ascii-btn");
+      const noteBtn = document.getElementById("note-btn");
       const projectName = document.getElementById("project-name");
 
       let collectedEntries = [];
+
+      // === Annotation State ===
+      let annotations = [];
+      let annotationMode = false;
+      let annotationStep = 0;
+      let annotationStartId = null;
+      let annotationEndId = null;
+      let selectedAnnColor = null;
+      let editingAnnotationId = null;
+      let nodeIdCounter = 0;
+      let autoColorIdx = 0;
+      const ANNOTATION_COLORS = [
+        '#98c379', '#e5c07b', '#e06c75', '#61afef',
+        '#c678dd', '#56b6c2', '#d19a66', '#ff6b9d',
+      ];
 
       function initStudio() {
         gradients.forEach((g, idx) => {
@@ -871,6 +998,10 @@
         if (items.length > 0) {
           treeContainer.innerHTML = "";
           collectedEntries = [];
+          annotations = [];
+          nodeIdCounter = 0;
+          autoColorIdx = 0;
+          exitAnnotationMode();
           const first = items[0].webkitGetAsEntry();
           if (first) projectName.textContent = first.name;
           for (let i = 0; i < items.length; i++) {
@@ -880,9 +1011,11 @@
               await renderTree(entry, treeContainer);
             }
           }
+          renderAnnotations();
           const hasItems = collectedEntries.length > 0;
           genBtn.classList.toggle("hidden", !hasItems);
           asciiBtn.classList.toggle("hidden", !hasItems);
+          noteBtn.classList.toggle("hidden", !hasItems);
         }
       };
 
@@ -903,6 +1036,7 @@
       async function renderTree(entry, container, level = 0) {
         const node = document.createElement("div");
         node.className = "tree-node";
+        node.setAttribute("data-ann-id", nodeIdCounter++);
 
         // Indent
         for (let i = 0; i < level; i++) {
@@ -941,10 +1075,15 @@
 
         node.onclick = (e) => {
           e.stopPropagation();
+          if (annotationMode) {
+            handleAnnotationNodeClick(node);
+            return;
+          }
           if (entry.isDirectory) {
             const isHidden = sub.style.display === "none";
             sub.style.display = isHidden ? "block" : "none";
             chev.classList.toggle("collapsed", !isHidden);
+            setTimeout(renderAnnotations, 50);
           }
         };
 
@@ -1052,6 +1191,9 @@
       window.openAsciiModal = openAsciiModal;
       window.closeModal = closeModal;
       window.copyToClipboard = copyToClipboard;
+      window.toggleAnnotationMode = toggleAnnotationMode;
+      window.cancelAnnotation = cancelAnnotation;
+      window.saveAnnotation = saveAnnotation;
 
       // --- ASCII IMPORT LOGIC ---
 
@@ -1073,6 +1215,10 @@
           // Clear existing
           treeContainer.innerHTML = "";
           collectedEntries = [];
+          annotations = [];
+          nodeIdCounter = 0;
+          autoColorIdx = 0;
+          exitAnnotationMode();
 
           // Init global state for this new tree
           projectName.textContent = rootEntry.name;
@@ -1099,9 +1245,11 @@
           // Show tools
           genBtn.classList.remove("hidden");
           asciiBtn.classList.remove("hidden");
+          noteBtn.classList.remove("hidden");
 
           // Render
           await renderTree(rootEntry, treeContainer);
+          renderAnnotations();
 
           closeModal("paste-modal");
         } catch (e) {
@@ -1223,6 +1371,242 @@
 
         return rootEntry;
       }
+
+      // === ANNOTATION SYSTEM FUNCTIONS ===
+
+      function toggleAnnotationMode() {
+        if (annotationMode) { exitAnnotationMode(); return; }
+        const nodes = treeContainer.querySelectorAll('.tree-node');
+        if (nodes.length === 0) return;
+        annotationMode = true;
+        annotationStep = 1;
+        annotationStartId = null;
+        annotationEndId = null;
+        document.getElementById('note-btn').classList.add('active-mode');
+        treeContainer.classList.add('annotation-mode');
+        showHint('🎯 Click the FIRST item to start the annotation range');
+      }
+
+      function exitAnnotationMode() {
+        annotationMode = false;
+        annotationStep = 0;
+        annotationStartId = null;
+        annotationEndId = null;
+        const nb = document.getElementById('note-btn');
+        if (nb) nb.classList.remove('active-mode');
+        if (treeContainer) treeContainer.classList.remove('annotation-mode');
+        if (treeContainer) {
+          treeContainer.querySelectorAll('.ann-selected, .ann-range').forEach(n => {
+            n.classList.remove('ann-selected', 'ann-range');
+          });
+        }
+        hideHint();
+      }
+
+      function handleAnnotationNodeClick(node) {
+        const nodeId = parseInt(node.getAttribute('data-ann-id'));
+        if (annotationStep === 1) {
+          annotationStartId = nodeId;
+          annotationStep = 2;
+          node.classList.add('ann-selected');
+          showHint('📌 Now click the LAST item to end the range');
+        } else if (annotationStep === 2) {
+          annotationEndId = nodeId;
+          if (annotationStartId > annotationEndId) {
+            [annotationStartId, annotationEndId] = [annotationEndId, annotationStartId];
+          }
+          highlightRange(annotationStartId, annotationEndId);
+          showAnnotationModal();
+        }
+      }
+
+      function highlightRange(sId, eId) {
+        treeContainer.querySelectorAll('.ann-selected, .ann-range').forEach(n => {
+          n.classList.remove('ann-selected', 'ann-range');
+        });
+        const nodes = treeContainer.querySelectorAll('.tree-node');
+        let inRange = false;
+        nodes.forEach(n => {
+          const id = parseInt(n.getAttribute('data-ann-id'));
+          if (id === sId) inRange = true;
+          if (inRange) n.classList.add('ann-range');
+          if (id === eId) inRange = false;
+        });
+      }
+
+      function showAnnotationModal(existing) {
+        const modal = document.getElementById('annotation-input-modal');
+        const textInput = document.getElementById('ann-text-input');
+        const colorContainer = document.getElementById('ann-color-options');
+        colorContainer.innerHTML = '';
+        const defaultColor = existing
+          ? existing.color
+          : ANNOTATION_COLORS[autoColorIdx % ANNOTATION_COLORS.length];
+        selectedAnnColor = defaultColor;
+        ANNOTATION_COLORS.forEach(c => {
+          const btn = document.createElement('button');
+          btn.className = 'color-btn';
+          btn.style.background = c;
+          btn.style.width = '28px';
+          btn.style.height = '28px';
+          if (c === defaultColor) btn.classList.add('active');
+          btn.onclick = () => {
+            colorContainer.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            selectedAnnColor = c;
+          };
+          colorContainer.appendChild(btn);
+        });
+        textInput.value = existing ? existing.text : '';
+        editingAnnotationId = existing ? existing.id : null;
+        modal.classList.add('active');
+        setTimeout(() => textInput.focus(), 100);
+        hideHint();
+      }
+
+      function saveAnnotation() {
+        const text = document.getElementById('ann-text-input').value.trim();
+        if (!text) return;
+        if (editingAnnotationId !== null) {
+          const ann = annotations.find(a => a.id === editingAnnotationId);
+          if (ann) { ann.text = text; ann.color = selectedAnnColor; }
+        } else {
+          annotations.push({
+            id: Date.now(),
+            startId: annotationStartId,
+            endId: annotationEndId,
+            color: selectedAnnColor,
+            text: text,
+          });
+          autoColorIdx++;
+        }
+        closeModal('annotation-input-modal');
+        exitAnnotationMode();
+        renderAnnotations();
+      }
+
+      function cancelAnnotation() {
+        closeModal('annotation-input-modal');
+        exitAnnotationMode();
+        editingAnnotationId = null;
+      }
+
+      function deleteAnnotation(annId) {
+        annotations = annotations.filter(a => a.id !== annId);
+        renderAnnotations();
+      }
+
+      function editAnnotation(annId) {
+        const ann = annotations.find(a => a.id === annId);
+        if (!ann) return;
+        annotationStartId = ann.startId;
+        annotationEndId = ann.endId;
+        showAnnotationModal(ann);
+      }
+
+      function showHint(text) {
+        const h = document.getElementById('annotation-hint');
+        if (h) { h.textContent = text; h.style.display = 'block'; }
+      }
+
+      function hideHint() {
+        const h = document.getElementById('annotation-hint');
+        if (h) h.style.display = 'none';
+      }
+
+      function createBraceSVG(height, color) {
+        if (height < 8) height = 8;
+        const w = 10, tip = 7;
+        const mid = height / 2;
+        const r = Math.min(20, height * 0.2);
+        const svgW = w + tip + 4;
+        const d = [
+          `M 2,1`,
+          `C ${w},1 ${w},1 ${w},${Math.min(r + 1, mid)}`,
+          `L ${w},${mid - Math.min(r, mid * 0.3)}`,
+          `C ${w},${mid} ${w},${mid} ${w + tip},${mid}`,
+          `C ${w},${mid} ${w},${mid} ${w},${mid + Math.min(r, mid * 0.3)}`,
+          `L ${w},${height - Math.min(r + 1, mid)}`,
+          `C ${w},${height - 1} ${w},${height - 1} 2,${height - 1}`,
+        ].join(' ');
+        return `<svg width="${svgW}" height="${height}" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;display:block;"><path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      }
+
+      function isNodeVisible(node) {
+        if (!node) return false;
+        let el = node.parentElement;
+        while (el && el !== treeContainer) {
+          if (el.style && el.style.display === 'none') return false;
+          el = el.parentElement;
+        }
+        return true;
+      }
+
+      function renderAnnotations() {
+        treeContainer.querySelectorAll('.annotation-group').forEach(el => el.remove());
+        if (annotations.length === 0) {
+          treeContainer.style.paddingRight = '';
+          return;
+        }
+        // Add right padding for annotation space
+        treeContainer.style.paddingRight = '368px';
+        // Measure tree content extents
+        const containerRect = treeContainer.getBoundingClientRect();
+        const allNodes = treeContainer.querySelectorAll('.tree-node');
+        let maxNodeRight = 0;
+        allNodes.forEach(n => {
+          if (!isNodeVisible(n)) return;
+          const textSpan = n.querySelector('.node-text');
+          if (textSpan) {
+            const r = textSpan.getBoundingClientRect().right - containerRect.left;
+            if (r > maxNodeRight) maxNodeRight = r;
+          }
+        });
+        const startX = maxNodeRight + 30;
+        // Render each annotation
+        annotations.forEach(ann => {
+          const startNode = treeContainer.querySelector(`[data-ann-id="${ann.startId}"]`);
+          const endNode = treeContainer.querySelector(`[data-ann-id="${ann.endId}"]`);
+          if (!startNode || !endNode) return;
+          if (!isNodeVisible(startNode) || !isNodeVisible(endNode)) return;
+          const sTop = startNode.getBoundingClientRect().top - containerRect.top;
+          const eBottom = endNode.getBoundingClientRect().bottom - containerRect.top;
+          const height = Math.max(eBottom - sTop, 8);
+          const group = document.createElement('div');
+          group.className = 'annotation-group';
+          group.style.top = sTop + 'px';
+          group.style.height = height + 'px';
+          group.style.left = startX + 'px';
+          group.innerHTML = createBraceSVG(height, ann.color);
+          const textEl = document.createElement('span');
+          textEl.className = 'ann-text-label';
+          textEl.style.color = ann.color;
+          textEl.textContent = ann.text;
+          textEl.ondblclick = () => editAnnotation(ann.id);
+          textEl.title = 'Double-click to edit';
+          group.appendChild(textEl);
+          const delBtn = document.createElement('button');
+          delBtn.className = 'ann-delete-btn';
+          delBtn.innerHTML = '✕';
+          delBtn.title = 'Delete annotation';
+          delBtn.onclick = () => deleteAnnotation(ann.id);
+          group.appendChild(delBtn);
+          treeContainer.appendChild(group);
+        });
+      }
+
+      // Escape key handler
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (annotationMode) exitAnnotationMode();
+          const annModal = document.getElementById('annotation-input-modal');
+          if (annModal && annModal.classList.contains('active')) cancelAnnotation();
+        }
+      });
+
+      window.toggleAnnotationMode = toggleAnnotationMode;
+      window.cancelAnnotation = cancelAnnotation;
+      window.saveAnnotation = saveAnnotation;
     </script>
     <script
       defer
