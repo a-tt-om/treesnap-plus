@@ -577,6 +577,21 @@
             id="radius-slider"
           />
         </div>
+
+        <div id="bracket-gap-control" class="hidden">
+          <span class="label"
+            >Bracket Gap:
+            <span id="bracket-gap-val" class="text-white">30px</span></span
+          >
+          <input
+            type="range"
+            min="10"
+            max="150"
+            value="30"
+            class="slider"
+            id="bracket-gap-slider"
+          />
+        </div>
       </div>
 
       <div class="control-group">
@@ -897,6 +912,11 @@
             e.target.value + "px";
         };
 
+        document.getElementById('bracket-gap-slider').oninput = (e) => {
+          document.getElementById('bracket-gap-val').textContent = e.target.value + 'px';
+          renderAnnotations();
+        };
+
         updateDimensions();
       }
       initStudio();
@@ -1016,6 +1036,7 @@
           genBtn.classList.toggle("hidden", !hasItems);
           asciiBtn.classList.toggle("hidden", !hasItems);
           noteBtn.classList.toggle("hidden", !hasItems);
+          document.getElementById('bracket-gap-control').classList.toggle('hidden', !hasItems);
         }
       };
 
@@ -1246,6 +1267,7 @@
           genBtn.classList.remove("hidden");
           asciiBtn.classList.remove("hidden");
           noteBtn.classList.remove("hidden");
+          document.getElementById('bracket-gap-control').classList.remove('hidden');
 
           // Render
           await renderTree(rootEntry, treeContainer);
@@ -1562,7 +1584,8 @@
             if (r > maxNodeRight) maxNodeRight = r;
           }
         });
-        const startX = maxNodeRight + 30;
+        const gap = parseInt(document.getElementById('bracket-gap-slider').value) || 30;
+        const startX = maxNodeRight + gap;
         // Render each annotation
         annotations.forEach(ann => {
           const startNode = treeContainer.querySelector(`[data-ann-id="${ann.startId}"]`);
